@@ -1,0 +1,1066 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WORDQUAKE — Tetris meets Scrabble: catch the falling letters, spell words before the tower buries you</title>
+<link rel="icon" href="data:,">
+<style>
+  :root{
+    --bg:#120e2a; --panel:#1d1745; --panel2:#251d58; --line:#3d3480;
+    --ink:#f4f1ff; --mut:#b9b2e8; --gold:#ffd34d; --pink:#ff5d8f; --teal:#2ee6c8;
+    --green:#7dff8a; --red:#ff6b6b; --violet:#b388ff; --amber:#ffb020;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);
+    font-family:"Trebuchet MS","Segoe UI",Verdana,sans-serif;min-height:100%}
+  body{background:
+    radial-gradient(900px 500px at 15% -10%, #3b2a7a 0%, transparent 60%),
+    radial-gradient(800px 500px at 95% 0%, #57204f 0%, transparent 55%),
+    radial-gradient(700px 600px at 50% 110%, #0e3a4d 0%, transparent 60%),
+    var(--bg);}
+  #app{max-width:1180px;margin:0 auto;padding:10px 14px 18px}
+  /* ---------- header ---------- */
+  header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+    background:linear-gradient(90deg,#241a5e,#3a1660 55%,#5e1a4e);
+    border:2px solid var(--line);border-radius:14px;padding:8px 14px}
+  .logo{font-size:30px;font-weight:900;letter-spacing:1px;line-height:1}
+  .logo b{color:var(--gold);text-shadow:0 0 14px rgba(255,211,77,.55)}
+  .logo small{display:block;font-size:11px;letter-spacing:2.5px;color:var(--teal);font-weight:700}
+  .hstat{background:rgba(0,0,0,.28);border:1px solid var(--line);border-radius:10px;
+    padding:5px 12px;text-align:center;min-width:86px}
+  .hstat .k{font-size:10px;letter-spacing:1.5px;color:var(--mut);text-transform:uppercase}
+  .hstat .v{font-size:20px;font-weight:900;line-height:1.1}
+  .hstat .v.gold{color:var(--gold)} .hstat .v.teal{color:var(--teal)}
+  #goalbar{flex:1;min-width:180px}
+  #goalbar .lbl{display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-bottom:3px}
+  #goalbar .lbl b{color:var(--ink)}
+  .bar{height:12px;background:#0c0824;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .bar>i{display:block;height:100%;background:linear-gradient(90deg,var(--teal),var(--gold));width:0%;
+    transition:width .35s}
+  #hearts{font-size:22px;letter-spacing:2px}
+  #hearts .lost{opacity:.25;filter:grayscale(1)}
+  /* ---------- layout ---------- */
+  main{display:flex;gap:14px;margin-top:12px;align-items:flex-start}
+  #board-col{flex:1;min-width:0}
+  aside{width:296px;flex:none;display:flex;flex-direction:column;gap:10px}
+  .card{background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:10px 12px}
+  .card h3{margin:0 0 8px;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:var(--mut)}
+  /* ---------- word bar ---------- */
+  #wordbar{display:flex;gap:8px;align-items:stretch;margin-bottom:10px}
+  #wordbox{flex:1;background:#0c0824;border:2px solid var(--line);border-radius:12px;
+    min-height:56px;display:flex;align-items:center;justify-content:center;gap:6px;padding:4px 10px}
+  #wordbox .wletter{font-size:26px;font-weight:900;width:34px;height:40px;display:flex;
+    align-items:center;justify-content:center;background:var(--panel2);border-radius:8px;
+    border:1px solid var(--line)}
+  #wordbox .wletter.wild{color:var(--gold);border-color:var(--gold)}
+  #wordbox .placeholder{color:var(--mut);font-size:14px}
+  #wordbox.valid{border-color:var(--green);box-shadow:0 0 0 2px rgba(125,255,138,.25)}
+  #wordbox.invalid{border-color:var(--red)}
+  #wordhint{font-size:12px;color:var(--mut);text-align:center;min-height:16px;margin-top:2px}
+  #wordhint b{color:var(--green)} #wordhint i{color:var(--red);font-style:normal}
+  .btn{border:2px solid var(--line);background:var(--panel2);color:var(--ink);
+    font:inherit;font-weight:800;border-radius:12px;padding:0 16px;cursor:pointer;font-size:15px}
+  .btn:hover{filter:brightness(1.25)}
+  .btn:disabled{opacity:.4;cursor:default}
+  #submitBtn{background:linear-gradient(180deg,#2fae6e,#1d7a48);border-color:#57d68d}
+  #clearBtn{background:#3a2a12;border-color:#8a6d2f;color:var(--gold)}
+  /* ---------- board ---------- */
+  #board{position:relative;display:grid;grid-template-columns:repeat(7,1fr);gap:6px;
+    background:linear-gradient(180deg,#1a1240,#120c33);border:2px solid var(--line);
+    border-radius:14px;padding:10px}
+  #board.shake{animation:shake .3s}
+  @keyframes shake{20%{transform:translateX(-6px)}40%{transform:translateX(6px)}
+    60%{transform:translateX(-4px)}80%{transform:translateX(4px)}}
+  #board.quake{animation:quake .45s}
+  @keyframes quake{20%{transform:translateY(-5px) rotate(-.6deg)}50%{transform:translateY(4px) rotate(.6deg)}
+    80%{transform:translateY(-2px)}}
+  .tile{position:relative;aspect-ratio:1;border-radius:10px;cursor:pointer;user-select:none;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    background:linear-gradient(180deg,#fdf6d8,#f3df9a);color:#241a05;
+    border-bottom:4px solid #b99b45;box-shadow:0 2px 0 rgba(0,0,0,.4);
+    transition:transform .08s, box-shadow .08s}
+  .tile:hover{transform:translateY(-2px)}
+  .tile .L{font-size:30px;font-weight:900;line-height:1}
+  .tile .P{font-size:11px;font-weight:800;color:#7a5c14;position:absolute;right:5px;bottom:3px}
+  .tile.t1{background:linear-gradient(180deg,#e8f7ff,#bfe6ff);border-bottom-color:#5a9ec7;color:#0b2a44}
+  .tile.t1 .P{color:#2c5a7d}
+  .tile.t2{background:linear-gradient(180deg,#e9ffe9,#b9f2c0);border-bottom-color:#4da85e;color:#0b3d16}
+  .tile.t2 .P{color:#2c6b38}
+  .tile.t3{background:linear-gradient(180deg,#ffe9f2,#ffc9dd);border-bottom-color:#c75a86;color:#4d0b28}
+  .tile.t3 .P{color:#8a2c58}
+  .tile.t4{background:linear-gradient(180deg,#f3e8ff,#dcc2ff);border-bottom-color:#8a5ac7;color:#2c0b4d}
+  .tile.t4 .P{color:#5a2c8a}
+  .tile.sel{background:linear-gradient(180deg,#ffe066,#ffb020);border-bottom-color:#b97a00;
+    transform:translateY(-4px) scale(1.06);box-shadow:0 0 0 3px #fff,0 6px 14px rgba(0,0,0,.5);z-index:2}
+  .tile.sel .L{color:#3d2600}
+  .tile.empty{background:rgba(255,255,255,.05);border:2px dashed rgba(255,255,255,.08);
+    border-bottom:2px dashed rgba(255,255,255,.08);box-shadow:none;cursor:default}
+  .tile.frozen{background:linear-gradient(180deg,#dff4ff,#a8dcf5);border-bottom-color:#5a9ec7;color:#0b3d5c}
+  .tile.frozen::after{content:"❄";position:absolute;top:1px;left:4px;font-size:13px}
+  .tile.gold{background:linear-gradient(180deg,#fff3b0,#ffd34d);border-bottom-color:#b8860b;color:#4d3400}
+  .tile.gold::after{content:"◆";position:absolute;top:1px;left:4px;font-size:12px;color:#8a6400}
+  .tile.bomb{background:linear-gradient(180deg,#ffd9d9,#ff9d9d);border-bottom-color:#a83c3c;color:#4d0b0b}
+  .tile.bomb::after{content:"💣";position:absolute;top:1px;left:3px;font-size:12px}
+  .tile.wild{background:linear-gradient(180deg,#fff0b3,#ffcf3d);border-bottom-color:#b8860b;color:#4d3400}
+  .tile.wild .L{font-size:24px}
+  .tile.pop{animation:pop .3s forwards}
+  @keyframes pop{to{transform:scale(0) rotate(40deg);opacity:0}}
+  .tile.drop{animation:drop .25s}
+  @keyframes drop{from{transform:translateY(-26px);opacity:.4}}
+  #rainbar{display:flex;align-items:center;gap:10px;margin-top:10px;background:var(--panel);
+    border:2px solid var(--line);border-radius:12px;padding:7px 12px}
+  #rainbar .k{font-size:11px;letter-spacing:1.5px;color:var(--mut);text-transform:uppercase}
+  #nextrain{display:flex;gap:5px}
+  #nextrain .mini{width:30px;height:30px;border-radius:7px;background:linear-gradient(180deg,#fdf6d8,#f3df9a);
+    color:#241a05;font-weight:900;display:flex;align-items:center;justify-content:center;font-size:16px;
+    border-bottom:3px solid #b99b45}
+  #raintimer{flex:1;height:10px;background:#0c0824;border-radius:6px;overflow:hidden;border:1px solid var(--line)}
+  #raintimer>i{display:block;height:100%;background:linear-gradient(90deg,var(--pink),var(--amber));width:100%}
+  #rainlabel{font-size:12px;color:var(--mut);min-width:74px;text-align:right}
+  /* ---------- sidebar ---------- */
+  #combo .meter{height:16px;background:#0c0824;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+  #combo .meter>i{display:block;height:100%;background:linear-gradient(90deg,#ff5d8f,#ffd34d);width:0%}
+  #combo .big{font-size:26px;font-weight:900;color:var(--gold)}
+  #combo .sub{font-size:12px;color:var(--mut)}
+  .power{display:flex;align-items:center;gap:10px;background:var(--panel2);border:1px solid var(--line);
+    border-radius:10px;padding:8px 10px;margin-bottom:8px}
+  .power .ic{font-size:24px}
+  .power .nm{flex:1}
+  .power .nm b{font-size:14px}
+  .power .nm span{display:block;font-size:11px;color:var(--mut)}
+  .power button{border:2px solid #8a6d2f;background:#3a2a12;color:var(--gold);font:inherit;
+    font-weight:900;border-radius:9px;padding:6px 10px;cursor:pointer;font-size:13px}
+  .power button:disabled{opacity:.35;cursor:default}
+  #log{list-style:none;margin:0;padding:0;font-size:13px}
+  #log li{display:flex;justify-content:space-between;gap:8px;padding:4px 2px;
+    border-bottom:1px dashed rgba(255,255,255,.12)}
+  #log li b{letter-spacing:1px}
+  #log li .pts{color:var(--gold);font-weight:900}
+  #log li .tag{color:var(--teal);font-size:11px}
+  #log .none{color:var(--mut);border:none}
+  #modes{display:flex;gap:6px}
+  #modes .m{flex:1;text-align:center;background:var(--panel2);border:1px solid var(--line);
+    border-radius:10px;padding:7px 4px;font-size:11px;color:var(--mut)}
+  #modes .m.on{border-color:var(--gold);color:var(--gold);font-weight:900}
+  #modes .m b{display:block;font-size:13px;color:var(--ink)}
+  #modes .m.on b{color:var(--gold)}
+  .kbd{font-size:11px;color:var(--mut);line-height:1.7}
+  .kbd b{color:var(--ink);background:#0c0824;border:1px solid var(--line);border-radius:5px;padding:0 5px}
+  /* ---------- overlays ---------- */
+  .overlay{position:fixed;inset:0;background:rgba(8,5,26,.82);backdrop-filter:blur(3px);
+    display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
+  .overlay.hidden{display:none}
+  .sheet{max-width:640px;width:100%;background:linear-gradient(180deg,#241a5e,#170f3d);
+    border:2px solid var(--line);border-radius:18px;padding:26px 28px;text-align:center;
+    box-shadow:0 20px 60px rgba(0,0,0,.6)}
+  .sheet h1{margin:0 0 4px;font-size:40px;letter-spacing:1px}
+  .sheet h1 b{color:var(--gold)}
+  .sheet .tagline{color:var(--teal);font-weight:700;margin:0 0 14px;font-size:15px}
+  .sheet p{color:#d9d3ff;font-size:14px;line-height:1.55;margin:8px 0}
+  .sheet .rules{text-align:left;background:rgba(0,0,0,.25);border:1px solid var(--line);
+    border-radius:12px;padding:12px 16px;font-size:13.5px;line-height:1.65;margin:12px 0}
+  .sheet .rules b{color:var(--gold)}
+  .modepick{display:flex;gap:10px;margin:14px 0}
+  .modepick button{flex:1;border:2px solid var(--line);background:var(--panel2);color:var(--ink);
+    font:inherit;border-radius:14px;padding:12px 8px;cursor:pointer}
+  .modepick button:hover{border-color:var(--gold)}
+  .modepick button b{display:block;font-size:16px;margin-bottom:3px}
+  .modepick button span{font-size:12px;color:var(--mut);line-height:1.4;display:block}
+  .bigbtn{font:inherit;font-size:19px;font-weight:900;border-radius:14px;padding:13px 34px;cursor:pointer;
+    background:linear-gradient(180deg,#ffd34d,#ff9d2e);border:2px solid #fff3b0;color:#3d2600;margin-top:8px}
+  .bigbtn:hover{filter:brightness(1.1)}
+  .ghostbtn{font:inherit;font-size:14px;font-weight:700;border-radius:12px;padding:9px 18px;cursor:pointer;
+    background:transparent;border:2px solid var(--line);color:var(--ink);margin-top:8px}
+  .stats{display:flex;gap:10px;justify-content:center;margin:12px 0}
+  .stats .s{background:rgba(0,0,0,.3);border:1px solid var(--line);border-radius:10px;padding:8px 14px}
+  .stats .s .k{font-size:10px;letter-spacing:1.5px;color:var(--mut);text-transform:uppercase}
+  .stats .s .v{font-size:22px;font-weight:900}
+  #toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(20px);
+    background:#241a5e;border:2px solid var(--gold);color:var(--ink);font-weight:800;
+    padding:10px 20px;border-radius:12px;opacity:0;pointer-events:none;transition:all .25s;z-index:80;
+    font-size:15px;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  #sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  @media (max-width:900px){
+    main{flex-direction:column}
+    aside{width:100%}
+    .tile .L{font-size:24px}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="logo">WORD<b>QUAKE</b><small>TETRIS × SCRABBLE</small></div>
+    <div class="hstat"><div class="k">Score</div><div class="v gold" id="hScore">0</div></div>
+    <div class="hstat"><div class="k">Best</div><div class="v" id="hBest">0</div></div>
+    <div class="hstat"><div class="k">Level</div><div class="v teal" id="hLevel">1</div></div>
+    <div class="hstat"><div class="k">Coins</div><div class="v gold" id="hCoins">0</div></div>
+    <div id="goalbar">
+      <div class="lbl"><span id="goalLabel">Level 1 goal</span><b id="goalNums">0 / 250</b></div>
+      <div class="bar"><i id="goalFill"></i></div>
+    </div>
+    <div id="hearts" title="Hearts — lose one when a column overflows">❤️❤️❤️</div>
+  </header>
+
+  <main>
+    <section id="board-col">
+      <div id="wordbar">
+        <div id="wordbox"><span class="placeholder">Click letter tiles to spell a word…</span></div>
+        <button class="btn" id="submitBtn" disabled>✓ SPELL IT</button>
+        <button class="btn" id="clearBtn">✕ Clear</button>
+      </div>
+      <div id="wordhint">Chain adjacent tiles (any direction) · words of 3+ letters score</div>
+      <div id="board" role="grid" aria-label="Letter tower board"></div>
+      <div id="rainbar">
+        <span class="k">Next rain</span>
+        <div id="nextrain"></div>
+        <div id="raintimer"><i id="rainFill"></i></div>
+        <span id="rainlabel">—</span>
+      </div>
+    </section>
+
+    <aside>
+      <div class="card" id="combo">
+        <h3>⚡ Combo</h3>
+        <div><span class="big" id="comboX">×1</span> <span class="sub" id="comboSub">spell words quickly to build the multiplier</span></div>
+        <div class="meter"><i id="comboFill"></i></div>
+      </div>
+      <div class="card">
+        <h3>🛠 Powers — spend coins</h3>
+        <div class="power"><div class="ic">🔀</div><div class="nm"><b>Shuffle</b><span>re-deal every tile on the board</span></div><button id="pwShuffle">30 🪙</button></div>
+        <div class="power"><div class="ic">❄️</div><div class="nm"><b>Time Freeze</b><span>no rain for 12 seconds</span></div><button id="pwFreeze">40 🪙</button></div>
+        <div class="power"><div class="ic">💣</div><div class="nm"><b>Bomb Drop</b><span>drop a bomb tile onto the board</span></div><button id="pwBomb">50 🪙</button></div>
+      </div>
+      <div class="card">
+        <h3>📜 Word log</h3>
+        <ul id="log"><li class="none">No words yet — your spells appear here.</li></ul>
+      </div>
+      <div class="card">
+        <h3>🎮 Modes</h3>
+        <div id="modes">
+          <div class="m" id="modeCampaign"><b>Campaign</b>10 levels · rising rain</div>
+          <div class="m" id="modeBlitz"><b>Blitz 90s</b>no rain · pure speed</div>
+          <div class="m" id="modeDaily"><b>Daily Seed</b>same tower for all</div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>⌨️ Controls</h3>
+        <div class="kbd"><b>Click</b> tiles to chain a word · <b>Enter</b> spell it · <b>Esc</b> clear<br>
+        <b>1</b> Shuffle · <b>2</b> Freeze · <b>3</b> Bomb<br>
+        ★ wild = any letter · 💣 bomb clears 3×3 · ❄ frozen needs a thaw tap · ◆ gold pays double</div>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<div class="overlay" id="titleScreen">
+  <div class="sheet">
+    <h1>WORD<b>QUAKE</b></h1>
+    <p class="tagline">Tetris meets Scrabble — letters rain onto the tower. Spell words before the stack buries you.</p>
+    <div class="rules">
+      🧱 <b>The tower:</b> letters rain into 7 columns. If a column fills to the top, it overflows — you lose a heart. Lose all 3 and the tower wins.<br>
+      🔤 <b>Spell:</b> click adjacent tiles (any direction, diagonals count) to chain a word of 3+ letters. Valid words clear their tiles and the tower settles.<br>
+      ⚡ <b>Combo:</b> spell again within 8 seconds to raise the multiplier up to ×5.<br>
+      💥 <b>Wordquake:</b> a word of 6+ letters shakes the whole bottom row off the tower.<br>
+      ★💣❄◆ <b>Special tiles:</b> wild (any letter), bomb (clears 3×3), frozen (tap once to thaw), gold (double points).<br>
+      🪙 <b>Coins:</b> long words pay coins — spend them on Shuffle, Time Freeze and Bomb Drop.
+    </div>
+    <div class="modepick">
+      <button data-mode="campaign"><b>🏰 Campaign</b><span>10 levels, rain gets faster, new tile types unlock</span></button>
+      <button data-mode="blitz"><b>⏱️ Blitz 90s</b><span>No rain. Pure spelling speed for 90 seconds</span></button>
+      <button data-mode="daily"><b>📅 Daily Seed</b><span>Same tower for everyone today — beat the day</span></button>
+    </div>
+    <button class="bigbtn" id="startBtn">▶ START GAME</button>
+    <p style="font-size:12px;color:var(--mut)">Free, self-contained, no network needed. Best score is saved on this device.</p>
+  </div>
+</div>
+
+<div class="overlay hidden" id="levelUpScreen">
+  <div class="sheet">
+    <h1>LEVEL <b id="luLevel">2</b>!</h1>
+    <p class="tagline" id="luText">The rain falls faster…</p>
+    <div class="stats">
+      <div class="s"><div class="k">Score</div><div class="v" id="luScore">0</div></div>
+      <div class="s"><div class="k">Words</div><div class="v" id="luWords">0</div></div>
+      <div class="s"><div class="k">Best word</div><div class="v" id="luBestWord">—</div></div>
+    </div>
+    <button class="bigbtn" id="luContinue">▶ KEEP SPELLING</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="gameOverScreen">
+  <div class="sheet">
+    <h1 id="goTitle">TOWER <b>FALLEN</b></h1>
+    <p class="tagline" id="goSub">The letters buried you.</p>
+    <div class="stats">
+      <div class="s"><div class="k">Final score</div><div class="v" id="goScore">0</div></div>
+      <div class="s"><div class="k">Level reached</div><div class="v" id="goLevel">1</div></div>
+      <div class="s"><div class="k">Words spelled</div><div class="v" id="goWords">0</div></div>
+      <div class="s"><div class="k">Best word</div><div class="v" id="goBestWord">—</div></div>
+    </div>
+    <p id="goNewBest" style="color:var(--gold);font-weight:900"></p>
+    <button class="bigbtn" id="goAgain">↻ PLAY AGAIN</button>
+    <button class="ghostbtn" id="goMenu">Main menu</button>
+  </div>
+</div>
+
+<div id="toast"></div>
+<p id="sr" role="status" aria-live="polite"></p>
+<script>
+"use strict";
+
+/* ================= WORDQUAKE — data ================= */
+// Dictionary of valid words (3–7 letters). Wild tiles (★) may stand for any letter.
+const WORDS = ("ace act add age ago air ale all and ant ape apt arc are arm art ash ask ate awe axe " +
+"bad bag ban bar bat bay bed bee beg bet bib bid big bin bit bow box boy bud bug bun bus but buy " +
+"cab can cap car cat cod cog con cow cry cup cut dad dam day den dew did die dig dim din dip dog dot dry due dug " +
+"ear eat egg ego elf elk elm end era eve eye fan far fat fee few fig fin fir fit fix flu fly fog for fox fun fur " +
+"gap gas gem get gig gin got gum gun gut guy ham has hat hay hen her hey hid him hip his hit hog hop hot how hub hue hug hum hut " +
+"ice ill ink inn ion jam jar jaw joy jug jut keg ken key kid kin kit lab lad lag lap law lay leg let lid lie lip lit log lot low " +
+"mad man map mat may men met mix mob mom moo mop mud mug nap net new nil nod nor not now nut oak oar oat odd off oil old one opt orb ore our out owl own " +
+"pad pal pan par pat paw pay pea pen per pet pie pig pin pit pod pop pot pro pry pub pun put rag ram ran rap rat raw ray red rib rid rig rim rip rob rod rot row rub rug rum run rut " +
+"sad sag sap sat saw say sea see set sew she shy sin sip sir sit six ski sky sly sob sod son sow soy spa spy sty sub sue sum sun " +
+"tab tag tan tap tar tea ten the tie tin tip toe ton top tow toy try tub tug two use van vat vet via vow war was wax way web wed wet who why wig win wit wok won " +
+"yak yam yap yaw yep yes yet you zip zoo " +
+"able acid acre aged aide airy also area army atom aunt auto away axis baby back bake bald bale ball band bank bare bark barn base bash bath beam bean bear beat beef been beer bell belt bend bent best beta bias bike bill bind bird bite blah blame blank blast bleed blend bless blind block blood blow blue board boast boat body boil bold bolt bond bone book boom boot bore born boss both bout bowl bulk bull bump burn bush busy butt buzz " +
+"cage cake call calm came camp cane cape card care cart case cash cast cave cell chap char chat chef chew chin chip chop cite city clad clam clan clap claw clay clip club clue coal coat code coil coin cold colt comb come cone cook cool cope copy cord core cork corn cost cozy crab crew crib crop crow cube cuff cult curb cure curl cute " +
+"darn dart dash data date dawn daze dead deal dean dear debt deck deed deem deep deer demo dent deny desk dial dice died diet dime dine ding dirt dish dive dock does doll dome done doom door dose dove down drag draw drew drip drop drum duck dude dull dump dune dust duty " +
+"each earn ease east easy echo edge edit eel eggs eight elbow elder elect else emit empty enemy enjoy enter entry envy epic essay even ever every evil exact exam excel exit " +
+"face fact fade fail fair faith fall false fame fancy farm fast fate fault fear feat feed feel feet fell felt fence field fierce fight file fill film final find fine finger finish fire firm first fish flag flame flash flat flee fleet flesh flex flight flip float flood floor flour flow focus fold folk follow fond food fool foot force forest forget fork form forth fortune forward found four frame free freeze fresh friend from front frost fruit fuel full fund funny future " +
+"gain game garden gate gather gave gear gem gene gift girl give glad glass glide global glory glove glow glue goal goat gold golf gone good govern grab grace grade grain grand grant grape graph grasp grass grave gray great green greet grid grief grin grip grit ground group grow guard guess guest guide guilt guitar " +
+"habit hair half hall hand handle hang happen happy hard harm hate have head heal health hear heart heat heavy heel height held hell hello help here hero hidden high hill hint hire history hold hole holiday holy home honest honey honor hook hope horn horse host hotel hour house huge human humor hunt hurry hurt husband " +
+"ice icon idea ideal ignore image imagine impact imply import improve inch income indeed index indoor infant info injury inner input insect inside insight insist inspire install instant instead instrument insult intact intake integer intend intense intent interact interest internal internet interpret interrupt interview into introduce invent invest invite involve iron island issue item itself " +
+"jacket jazz jeans jet job join joint joke journal journey joy judge juice jump jungle junior just keen keep key kick kid kill kind king kiss kit kitchen knee knife knock know " +
+"lab label labor lack lady lake lamp land lane language large last late laugh launch law lawn layer lazy lead leaf league lean learn least leather leave lecture left leg legal lemon lend length lens less lesson let letter level life lift light like likely limb limit line link lion lip liquid list listen little live load loan local lock lonely long look loose lord lose loss lost lot loud love low lower luck lunch lung luxury " +
+"mad magazine magic mail main major make male mall manage manner many map march mark market marry mask mass master match mate math matter may maybe mayor meal mean measure meat media meet member memory mental mention menu mere mess metal method middle might mild mile milk mill mind mine minister minor minute mirror miss mistake mix mode model modern moment money monitor monkey month mood moon moral more morning most mother motion motor mount mouse mouth move movie much mud multiple muscle museum music must mutual myself " +
+"nail name narrow nation native natural nature near nearly neat neck need needle neighbor neither nerve net network neutral never new news next nice night noble nod noise none noon normal north nose note nothing notice notion novel now nuclear number nurse " +
+"oak object observe obtain obvious occasion occupy occur ocean odd offer office often oil old once one onion only onto open opera opinion oppose option oral orange order organ origin other our out outcome outer output outside oven over owe own owner " +
+"pace pack page pain paint pair palace pale palm pan panel panic paper parade parent park part party pass past path patient pattern pause pay peace peach peak peanut pear pen pencil people pepper perfect perform perhaps period permit person pet phase phone photo phrase physical piano pick picnic picture piece pig pile pilot pin pink pipe pitch pity place plain plan plane planet plant plastic plate play pleasant please plenty plot plus pocket poem poet point pole police policy pond pool poor pop popular port pose position possible post pot potato pound pour powder power praise pray precise predict prefer prepare present president press pressure pretty prevent price pride priest prime print prior prison private prize probably problem process produce product profession professor profile profit program project promise prompt proof proper property propose protect proud prove provide public pull pulse pump punch pupil pure purple purpose push put puzzle " +
+"quality quantity quarter queen question quick quiet quite race radio rail rain raise range rank rapid rare rate rather raw reach react read ready real reason rebel recall receive recent recipe record red reduce refer reflect reform refuse regard region regret regular reject relate relax release relief rely remain remark remember remind remote remove rent repair repeat replace reply report request require rescue research reserve resist resolve resort resource respect respond rest result retain retire return reveal revenue review reward rice rich ride right ring rise risk river road rock role roll roof room root rope rose rough round route row royal rub rude rug rule run rural rush " +
+"sad safe sail salad sale salt same sample sand save say scale scan scar scare scene school science scope score scout scrap scream screen screw sea seal search season seat second secret section secure see seed seek seem select self sell send senior sense sent series serious serve session set settle seven severe sew shade shake shall shame shape share sharp she sheep sheet shelf shell shift shine ship shirt shock shoe shoot shop shore short shot should shoulder shout show shower shut shy sick side sigh sight sign signal silence silk silly silver similar simple since sing single sink sir sister sit site six size skate sketch skill skin skirt sky slave sleep slice slide slight slim slip slope slow small smart smell smile smoke smooth snake snap snow soap soccer social sock soda soft soil solar sold sole solid solve some son song soon sort soul sound soup source south space spare speak special speed spell spend sphere spin spirit spite split spoil spoke sport spot spray spread spring square stable staff stage stair stake stand star start state station stay steady steak steal steam steel steep stem step stick still sting stir stock stomach stone stop store storm story stove straight strange stream street stress stretch strict strike string strip stroke strong struggle student study stuff stupid style subject submit subtle suburb such sudden suffer sugar suit sum summer sun super supply support suppose sure surface surge surprise surround survey survive suspect sustain swallow swear sweat sweep sweet swim swing switch symbol symptom system " +
+"table tail take tale talk tall tank tap tape target task taste tax tea teach team tear tech tell ten tend tennis tent term test text than thank that their them then theory there these they thick thin thing think third this those though thought thousand threat three throat through throw thumb thus ticket tide tie tight time tin tiny tip tire title today toe together toilet tomato tomorrow ton tone tongue tonight too tool tooth top topic total touch tough tour toward towel tower town toy trace track trade traffic trail train transfer trap travel tray treat tree trend trial tribe trick trip troop trouble truck true trust truth try tube tune turn twice twin two type " +
+"ugly ultimate unable uncle under unit unite unity until up upon upper upset urban urge us use used useful user usual utility vacant vacuum valid value van vary vast vehicle vendor venture verb version very vessel veteran via victim video view village visit visual vital voice volume vote voyage " +
+"wage wait wake walk wall want war warm warn wash waste watch water wave way weak wealth weapon wear weather web wedding week weigh weird welcome well west wet what wheel when where which while whisper white who whole whom whose why wide wife wild will win wind window wine wing winner winter wipe wire wise wish with within without witness wolf woman wonder wood wool word work world worry worth would wound wrap wrist write wrong " +
+"yard year yell yellow yes yet yield you young your youth zone zoo " +
+"about above abuse actor acute adapt admit adopt adult after again agent agree ahead alarm album alert alike alive allow almost alone aloud alpha altar alter always amaze amber amend among amount ample amuse anchor anger angle angry animal ankle answer apart apple apply apron arena argue arise armor around arrive arrow aside asleep aspect assess asset assign assist assume assure athlete atlas attach attack attain attempt attend attitude attract auction audience august author autumn avenue average avoid awake award aware awful awkward " +
+"bacon badge badly bagel baker balance ballad bamboo banana bandage bankers banner barrel base basic basin basis basket bath baton battle bay beach beam beans bear beard beast beat beauty become bed bee beef beer before beggar begin behave behind being belief bell belong below belt bench bend benefit bent beside best bet better beyond bible bid big bike bill bind bird birth bit bite bitter black blade blame blank blast blaze bleed blend bless blind block blood blow blue blur board boast boat body boil bold bolt bomb bond bone book boost boot border bore born boss both bother bottle bottom bound bowl box brain branch brave bread break breath breeze brick bridge brief bright bring broad broken bronze brook broom brother brow brown brush bubble buck bucket budget buffer bug build bulk bull bump bunch bundle burden burn burst bush busy butter button buy buyer buzz " +
+"cabin cable cage cake call calm came camel camera camp can canal cancel cancer candle candy cane cap capital captain capture car carbon card care career careful carpet carry cart case cash cast castle cat catch cattle cause cease cedar ceiling celebrate cell center century chain chair chalk challenge chance change chaos chapter charge charity chart chase cheap check cheese chef chemical chest chicken chief child chill chip choice choose chop church circle citizen city civil claim class clay clean clear clerk clever click client cliff climate climb clinic clock close cloth cloud club clue coach coast code coffee coin cold collapse collar collect college color column comb come comedy comfort comic coming command comment common company compare compass compete complain complete complex compose compound computer concept concern concert conclude condition conduct confess confidence confirm conflict confuse congress connect consent consider consist constant consult contact contain content contest context control convert cook cool cope copy cord core corn corner correct cost cotton couch could count county couple courage course court cousin cover crack craft crash crazy cream create credit creek crew crime crisis crisp critic crop cross crowd crown crucial cruel cruise crush cry crystal culture cup cure curious current curtain curve custom cut cycle " +
+"daily damage dance danger dare dark dash data date daughter dawn day dead deal dear death debate debt decade decide decision declare decline deep deer defeat defect defend define degree delay deliver demand demo deny depart depend deposit depth deputy derive describe desert design desire desk despite detail detect develop device devote diagram dial diamond diary dice die diet differ difficult dig digital dim dinner direct dirt dirty disagree disappear disaster discount discover discuss disease dish disk dismiss display distance distinct divide do doctor document dog doll domain door dose dot double doubt down dozen draft drag drain drama draw dream dress drift drink drive drop drum dry duck due dull dump during dust duty " +
+"each eager eagle early earn earth easily east easy eat echo edge edit educate effort egg eight either elbow elder elect element elephant elevate eleven else elsewhere email embark embrace emerge emit emotion employ empty enable end enemy energy engage engine enjoy enough ensure enter entire entry envelope envy episode equal equip era erase error escape especially essay essential estate estimate ethics even event every evidence evil exact exam examine example exceed except exchange excite excuse exercise exhaust exhibit exist exit expand expect expense expert explain explode explore export expose express extend extra extreme eye " +
+"face fact factor fail fair faith fall false fame family famous fan fancy far farm fashion fast fat fate father fault favor fear feat feather feature fee feed feel fellow female fence fever few fiber fiction field fierce fight figure file fill film final finance find fine finger finish fire firm first fish fit fix flag flame flash flat flavor flee fleet flesh flex flight flip float flood floor flour flow fluid fly focus fog fold folk follow fond food fool foot for force forest forget fork form formal former forth fortune forward found four frame free freeze fresh friend from front frost fruit fuel full fun fund funny fur furniture future " +
+"gain galaxy gallery game gap garden garlic gas gate gather gave gear gem gender gene general generous genius gentle get ghost giant gift girl give glad glance glass glide global glory glove glow glue goal goat god gold golf gone good govern grab grace grade grain grand grant grape graph grasp grass grateful grave gray great green greet grid grief grin grip grit grocery ground group grow growth guard guess guest guide guilt guitar gun " +
+"habit hair half hall hand handle hang happen happy hard harm hat hate have hawk head heal health hear heart heat heavy heel height held hell hello help hen her here hero hers hey hi hidden high hill hint hip hire his history hit hold hole holiday holy home honest honey honor hook hope horizon horn horse host hot hotel hour house how huge human humor hunt hurry hurt husband " +
+"ice icon idea ideal ignore ill image imagine impact imply import improve inch income indeed index indoor infant info injury inner input insect inside insight insist inspire install instant instead instrument insult intact intake integer intend intense intent interact interest internal internet interpret interrupt interview into introduce invent invest invite involve iron island issue it item its itself " +
+"jacket jazz jeans jet job join joint joke journal journey joy judge juice jump jungle junior just keen keep key kick kid kill kind king kiss kit kitchen knee knife knock know " +
+"label labor lack lady lake lamp land lane language large last late laugh launch law lawn layer lazy lead leaf league lean learn least leather leave lecture left leg legal lemon lend length lens less lesson let letter level lie life lift light like likely limb limit line link lion lip liquid list listen little live load loan local lock log lonely long look loose lord lose loss lost lot loud love low lower luck lunch lung luxury " +
+"machine mad magazine magic mail main major make male mall manage manner many map march mark market marry mask mass master match mate math matter may maybe mayor meal mean measure meat media meet member memory mental mention menu mere mess metal method middle might mild mile milk mill mind mine minister minor minute mirror miss mistake mix mode model modern moment money monitor monkey month mood moon moral more morning most mother motion motor mount mouse mouth move movie much mud multiple muscle museum music must mutual myself " +
+"nail name narrow nation native natural nature near nearly neat neck need needle neighbor neither nerve net network neutral never new news next nice night noble nod noise none noon normal north nose note nothing notice notion novel now nuclear number nurse " +
+"object observe obtain obvious occasion occupy occur ocean odd offer office often oil old once one onion only onto open opera opinion oppose option oral orange order organ origin other our out outcome outer output outside oven over owe own owner " +
+"pace pack page pain paint pair palace pale palm pan panel panic paper parade parent park part party pass past path patient pattern pause pay peace peach peak peanut pear pen pencil people pepper perfect perform perhaps period permit person pet phase phone photo phrase physical piano pick picnic picture piece pig pile pilot pin pink pipe pitch pity place plain plan plane planet plant plastic plate play pleasant please plenty plot plus pocket poem poet point pole police policy pond pool poor pop popular port pose position possible post pot potato pound pour powder power praise pray precise predict prefer prepare present president press pressure pretty prevent price pride priest prime print prior prison private prize probably problem process produce product profession professor profile profit program project promise prompt proof proper property propose protect proud prove provide public pull pulse pump punch pupil pure purple purpose push put puzzle " +
+"quality quantity quarter queen question quick quiet quite race radio rail rain raise range rank rapid rare rate rather raw reach react read ready real reason rebel recall receive recent recipe record red reduce refer reflect reform refuse regard region regret regular reject relate relax release relief rely remain remark remember remind remote remove rent repair repeat replace reply report request require rescue research reserve resist resolve resort resource respect respond rest result retain retire return reveal revenue review reward rice rich ride right ring rise risk river road rock role roll roof room root rope rose rough round route row royal rub rude rug rule run rural rush " +
+"safe sail salad sale salt same sample sand save say scale scan scar scare scene school science scope score scout scrap scream screen screw sea seal search season seat second secret section secure see seed seek seem select self sell send senior sense sent series serious serve session set settle seven severe sew shade shake shall shame shape share sharp she sheep sheet shelf shell shift shine ship shirt shock shoe shoot shop shore short shot should shoulder shout show shower shut shy sick side sigh sight sign signal silence silk silly silver similar simple since sing single sink sir sister sit site six size skate sketch skill skin skirt sky slave sleep slice slide slight slim slip slope slow small smart smell smile smoke smooth snake snap snow soap soccer social sock soda soft soil solar sold sole solid solve some son song soon sort soul sound soup source south space spare speak special speed spell spend sphere spin spirit spite split spoil spoke sport spot spray spread spring square stable staff stage stair stake stand star start state station stay steady steak steal steam steel steep stem step stick still sting stir stock stomach stone stop store storm story stove straight strange stream street stress stretch strict strike string strip stroke strong struggle student study stuff stupid style subject submit subtle suburb such sudden suffer sugar suit sum summer sun super supply support suppose sure surface surge surprise surround survey survive suspect sustain swallow swear sweat sweep sweet swim swing switch symbol symptom system " +
+"table tail take tale talk tall tank tap tape target task taste tax tea teach team tear tech tell ten tend tennis tent term test text than thank that their them then theory there these they thick thin thing think third this those though thought thousand threat three throat through throw thumb thus ticket tide tie tight time tin tiny tip tire title today toe together toilet tomato tomorrow ton tone tongue tonight too tool tooth top topic total touch tough tour toward towel tower town toy trace track trade traffic trail train transfer trap travel tray treat tree trend trial tribe trick trip troop trouble truck true trust truth try tube tune turn twice twin two type " +
+"ugly ultimate unable uncle under unit unite unity until up upon upper upset urban urge us use used useful user usual utility vacant vacuum valid value van vary vast vehicle vendor venture verb version very vessel veteran via victim video view village visit visual vital voice volume vote voyage " +
+"wage wait wake walk wall want war warm warn wash waste watch water wave way weak wealth weapon wear weather web wedding week weigh weird welcome well west wet what wheel when where which while whisper white who whole whom whose why wide wife wild will win wind window wine wing winner winter wipe wire wise wish with within without witness wolf woman wonder wood wool word work world worry worth would wound wrap wrist write wrong " +
+"yard year yell yellow yes yet yield you young your youth zone zoo").split(" ");
+const DICT = new Set(WORDS);
+// Prefix set for the auto-player's path search.
+const PREFIX = new Set();
+for (const w of WORDS) for (let i = 1; i <= w.length; i++) PREFIX.add(w.slice(0, i));
+
+const LETTER_VALUES = {A:1,B:3,C:3,D:2,E:1,F:4,G:2,H:4,I:1,J:8,K:5,L:1,M:3,N:1,O:1,P:3,Q:10,R:1,S:1,T:1,U:1,V:4,W:4,X:8,Y:4,Z:10};
+// Scrabble-ish letter bag frequencies.
+const LETTER_BAG = "AAAAAAAAABBCCDDDDEEEEEEEEEEEEFFGGGHHIIIIIJKLLLLMMNNNNNNOOOOOOOOPPQRRRRRRSSSSTTTTTTUUUUVVWWXYYZ";
+const LENGTH_MULT = {3:1, 4:1.5, 5:2, 6:3, 7:4, 8:5};
+
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);
+  t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function hashSeed(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
+const params = new URLSearchParams(location.search);
+const SEED = params.get("seed") || String((Date.now() % 100000));
+let rng = mulberry32(hashSeed(SEED));
+function rand(){return rng()}
+function randInt(n){return Math.floor(rand()*n)}
+function pickLetter(){return LETTER_BAG[randInt(LETTER_BAG.length)]}
+
+/* ================= state ================= */
+const COLS = 7, ROWS = 8;
+const LEVEL_GOALS = [0,250,600,1000,1500,2100,2800,3600,4500,5500,7000]; // index = level
+const LEVEL_RAIN  = [0,5200,4800,4400,4000,3700,3400,3100,2800,2500,2200]; // ms between rains
+const TILE_UNLOCK = {frozen:2, bomb:3, gold:4, wild:5};
+const COMBO_WINDOW = 8000, COMBO_MAX = 5;
+
+const G = {
+  mode:"campaign", running:false, over:false,
+  board:[], // board[r][c] = tile | null ; r=0 top
+  sel:[], // [{r,c}]
+  score:0, levelScore:0, level:1, coins:0, hearts:3,
+  combo:1, comboDeadline:0, words:0, bestWord:"", bestWordPts:0,
+  frozenUntil:0, rainAt:0, rainQueue:[], blitzLeft:0, blitzTimer:null,
+  log:[], startedAt:0, simMode:false,
+};
+let best = 0;
+try{ best = Number(localStorage.getItem("wordquake-best")||0) }catch(e){}
+
+function newTile(letter, type){
+  return {letter: letter || pickLetter(), type: type || "normal", frozen:false, fresh:true};
+}
+function rollTileType(){
+  const r = rand();
+  if (G.level >= TILE_UNLOCK.wild && r < 0.03) return "wild";
+  if (G.level >= TILE_UNLOCK.bomb && r < 0.07) return "bomb";
+  if (G.level >= TILE_UNLOCK.gold && r < 0.12) return "gold";
+  if (G.level >= TILE_UNLOCK.frozen && r < 0.18) return "frozen";
+  return "normal";
+}
+function makeTile(){
+  const t = rollTileType();
+  const tile = newTile(null, t);
+  if (t === "frozen") tile.frozen = true;
+  if (t === "wild") tile.letter = "★";
+  return tile;
+}
+function fillBoard(){
+  G.board = [];
+  for (let r = 0; r < ROWS; r++){
+    const row = [];
+    for (let c = 0; c < COLS; c++) row.push(makeTile());
+    G.board.push(row);
+  }
+  // Guarantee at least a few words exist on the opening board (regenerate until found).
+  let tries = 0;
+  while (tries++ < 40 && findBestWord().word.length < 3){
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) G.board[r][c] = makeTile();
+  }
+}
+function queueRain(n){
+  while (G.rainQueue.length < n) G.rainQueue.push(pickLetter());
+}
+
+/* ================= word validation ================= */
+function wordFromSel(sel){
+  return sel.map(p => G.board[p.r][p.c].letter).join("");
+}
+function isValidWord(w){
+  if (w.length < 3) return false;
+  if (DICT.has(w.toLowerCase())) return true;
+  const wilds = (w.match(/★/g) || []).length;
+  if (!wilds) return false;
+  // Try every substitution for the wild tiles (1–2 wilds in practice).
+  const lower = w.toLowerCase();
+  const idxs = [];
+  for (let i = 0; i < lower.length; i++) if (lower[i] === "★") idxs.push(i);
+  const letters = "abcdefghijklmnopqrstuvwxyz";
+  function rec(pos, cur){
+    if (pos === idxs.length) return DICT.has(cur);
+    for (const ch of letters){
+      const next = cur.slice(0, idxs[pos]) + ch + cur.slice(idxs[pos] + 1);
+      if (PREFIX.has(next.slice(0, idxs[pos] + 1)) && rec(pos + 1, next)) return true;
+    }
+    return false;
+  }
+  return rec(0, lower);
+}
+// Best word the board currently offers (greedy DFS with prefix pruning). Used by
+// the auto-player (?sim=1) and to guarantee the opening board is playable.
+function findBestWord(){
+  let best = {word:"", pts:0, path:[]};
+  const seen = new Set();
+  function scoreOf(word, path){
+    let s = 0;
+    for (let i = 0; i < word.length; i++){
+      const t = G.board[path[i].r][path[i].c];
+      let v = t.type === "wild" ? 2 : (LETTER_VALUES[word[i].toUpperCase()] || 1);
+      if (t.type === "gold") v *= 2;
+      s += v;
+    }
+    return Math.round(s * (LENGTH_MULT[Math.min(word.length, 8)] || 1));
+  }
+  function dfs(r, c, word, path, visited){
+    const t = G.board[r][c];
+    if (!t) return;
+    const ch = t.type === "wild" ? "★" : t.letter;
+    const nw = word + ch;
+    const key = nw + "|" + path.map(p => p.r + "," + p.c).join(";");
+    if (seen.has(key)) return;
+    seen.add(key);
+    // Prefix check (wild breaks prefix matching: treat as pass-through).
+    const probe = nw.replace(/★/g, "a");
+    if (!nw.includes("★") && !PREFIX.has(nw.toLowerCase())) return;
+    if (nw.length >= 3 && isValidWord(nw)){
+      const pts = scoreOf(nw, path);
+      if (pts > best.pts) best = {word:nw, pts, path:path.slice()};
+    }
+    if (nw.length >= 7) return;
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++){
+      if (!dr && !dc) continue;
+      const nr = r + dr, nc = c + dc;
+      if (nr < 0 || nr >= ROWS || nc < 0 || nc >= COLS) continue;
+      if (visited.has(nr + "," + nc)) continue;
+      visited.add(nr + "," + nc);
+      path.push({r:nr, c:nc});
+      dfs(nr, nc, nw, path, visited);
+      path.pop();
+      visited.delete(nr + "," + nc);
+    }
+  }
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++){
+    if (!G.board[r][c]) continue;
+    const visited = new Set([r + "," + c]);
+    dfs(r, c, "", [{r, c}], visited);
+  }
+  return best;
+}
+
+/* ================= rendering ================= */
+const $ = id => document.getElementById(id);
+const boardEl = $("board");
+const tileEls = [];
+function buildBoardDOM(){
+  boardEl.innerHTML = "";
+  tileEls.length = 0;
+  for (let r = 0; r < ROWS; r++){
+    const rowEls = [];
+    for (let c = 0; c < COLS; c++){
+      const d = document.createElement("div");
+      d.className = "tile empty";
+      d.dataset.r = r; d.dataset.c = c;
+      d.addEventListener("click", () => onTileClick(r, c));
+      boardEl.appendChild(d);
+      rowEls.push(d);
+    }
+    tileEls.push(rowEls);
+  }
+}
+function tileClass(t){
+  if (!t) return "tile empty";
+  let cls = "tile";
+  const v = LETTER_VALUES[t.letter] || 1;
+  if (t.type === "wild") cls += " wild";
+  else if (t.type === "bomb") cls += " bomb";
+  else if (t.type === "gold") cls += " gold";
+  else if (t.frozen) cls += " frozen";
+  else if (v >= 8) cls += " t4";
+  else if (v >= 4) cls += " t3";
+  else if (v >= 3) cls += " t2";
+  else cls += " t1";
+  return cls;
+}
+function renderBoard(){
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++){
+    const t = G.board[r][c], el = tileEls[r][c];
+    el.className = tileClass(t);
+    if (t){
+      el.innerHTML = `<span class="L">${t.type === "wild" ? "★" : t.letter}</span>` +
+        (t.type === "wild" ? `<span class="P">ANY</span>` : `<span class="P">${LETTER_VALUES[t.letter] || 1}</span>`);
+    } else el.innerHTML = "";
+    el.classList.toggle("sel", G.sel.some(p => p.r === r && p.c === c));
+  }
+}
+function renderWordBar(){
+  const box = $("wordbox");
+  if (!G.sel.length){
+    box.className = "";
+    box.innerHTML = `<span class="placeholder">Click letter tiles to spell a word…</span>`;
+    $("submitBtn").disabled = true;
+    $("wordhint").innerHTML = "Chain adjacent tiles (any direction) · words of 3+ letters score";
+    return;
+  }
+  const w = wordFromSel(G.sel);
+  box.innerHTML = G.sel.map(p => {
+    const t = G.board[p.r][p.c];
+    return `<span class="wletter${t.type === "wild" ? " wild" : ""}">${t.type === "wild" ? "★" : t.letter}</span>`;
+  }).join("");
+  const valid = w.length >= 3 && isValidWord(w);
+  box.className = valid ? "valid" : (w.length >= 3 ? "invalid" : "");
+  $("submitBtn").disabled = !valid;
+  if (valid){
+    const pts = previewPoints(w);
+    $("wordhint").innerHTML = `<b>✓ "${w.replace(/★/g,"★")}" is a word — worth ${pts} pts!</b> Press Enter or SPELL IT.`;
+  } else if (w.length < 3){
+    $("wordhint").textContent = `Keep going — words need 3+ letters (${w.length} so far).`;
+  } else {
+    $("wordhint").innerHTML = `<i>✕ "${w}" is not in the dictionary — keep chaining or clear.</i>`;
+  }
+}
+function previewPoints(w){
+  let s = 0;
+  for (let i = 0; i < G.sel.length; i++){
+    const t = G.board[G.sel[i].r][G.sel[i].c];
+    let v = t.type === "wild" ? 2 : (LETTER_VALUES[t.letter] || 1);
+    if (t.type === "gold") v *= 2;
+    s += v;
+  }
+  return Math.round(s * (LENGTH_MULT[Math.min(w.length, 8)] || 1) * G.combo);
+}
+function renderHeader(){
+  $("hScore").textContent = G.score;
+  $("hBest").textContent = Math.max(best, G.score);
+  $("hLevel").textContent = G.mode === "blitz" ? "⚡" : G.level;
+  $("hCoins").textContent = G.coins;
+  const goal = LEVEL_GOALS[Math.min(G.level, 10)];
+  const prev = LEVEL_GOALS[Math.min(G.level - 1, 10)] || 0;
+  const pct = G.mode === "blitz" ? 100 : Math.min(100, Math.round((G.levelScore - prev) / Math.max(1, goal - prev) * 100));
+  $("goalFill").style.width = pct + "%";
+  $("goalLabel").textContent = G.mode === "blitz"
+    ? `Blitz — ${Math.ceil(G.blitzLeft / 1000)}s left` : `Level ${G.level} goal`;
+  $("goalNums").textContent = G.mode === "blitz" ? `${G.score} pts` : `${G.levelScore} / ${goal}`;
+  $("hearts").innerHTML = [0,1,2].map(i => `<span class="${i < G.hearts ? "" : "lost"}">❤️</span>`).join("");
+  $("comboX").textContent = "×" + G.combo;
+  $("comboSub").textContent = G.combo > 1
+    ? `combo ×${G.combo} — spell again before the meter drains!`
+    : "spell words quickly to build the multiplier";
+  const remain = G.combo > 1 ? Math.max(0, G.comboDeadline - Date.now()) : 0;
+  $("comboFill").style.width = (remain / COMBO_WINDOW * 100) + "%";
+  $("pwShuffle").disabled = G.coins < 30 || !G.running;
+  $("pwFreeze").disabled = G.coins < 40 || !G.running;
+  $("pwBomb").disabled = G.coins < 50 || !G.running;
+  $("modeCampaign").classList.toggle("on", G.mode === "campaign");
+  $("modeBlitz").classList.toggle("on", G.mode === "blitz");
+  $("modeDaily").classList.toggle("on", G.mode === "daily");
+  const nr = $("nextrain");
+  nr.innerHTML = G.mode === "blitz" ? `<span style="color:var(--mut);font-size:12px">no rain in Blitz</span>`
+    : G.rainQueue.slice(0, 3).map(l => `<span class="mini">${l}</span>`).join("");
+  $("rainlabel").textContent = G.mode === "blitz" ? "—" : (Date.now() < G.frozenUntil ? "❄ FROZEN" : "raining…");
+}
+function renderLog(){
+  const log = $("log");
+  if (!G.log.length){ log.innerHTML = `<li class="none">No words yet — your spells appear here.</li>`; return; }
+  log.innerHTML = G.log.slice(0, 6).map(e =>
+    `<li><b>${e.word}</b><span class="tag">${e.tag || ""}</span><span class="pts">+${e.pts}</span></li>`).join("");
+}
+function renderAll(){ renderBoard(); renderWordBar(); renderHeader(); renderLog(); }
+function toast(msg){
+  const t = $("toast");
+  t.textContent = msg; t.classList.add("show");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.remove("show"), 2200);
+}
+function announce(msg){ $("sr").textContent = msg; }
+
+/* ================= selection & spelling ================= */
+function isAdjacent(a, b){ return Math.abs(a.r - b.r) <= 1 && Math.abs(a.c - b.c) <= 1 && !(a.r === b.r && a.c === b.c); }
+function onTileClick(r, c){
+  if (!G.running || G.over) return;
+  const t = G.board[r][c];
+  if (!t) return;
+  if (t.frozen){
+    t.frozen = false; t.type = "normal";
+    toast("❄ Tile thawed — click it again to use it");
+    renderAll(); return;
+  }
+  const idx = G.sel.findIndex(p => p.r === r && p.c === c);
+  if (idx >= 0){
+    // Clicking a selected tile backtracks to it (or deselects it if it is last).
+    G.sel = G.sel.slice(0, idx);
+    renderBoard(); renderWordBar(); return;
+  }
+  if (!G.sel.length || isAdjacent(G.sel[G.sel.length - 1], {r, c})){
+    G.sel.push({r, c});
+  } else {
+    G.sel = [{r, c}]; // start a fresh chain
+  }
+  renderBoard(); renderWordBar();
+}
+function clearSelection(){ G.sel = []; renderBoard(); renderWordBar(); }
+
+function submitWord(){
+  if (!G.sel.length) return;
+  const w = wordFromSel(G.sel);
+  if (w.length < 3 || !isValidWord(w)){
+    boardEl.classList.remove("shake"); void boardEl.offsetWidth; boardEl.classList.add("shake");
+    if (G.combo > 1){ G.combo = 1; toast("Combo lost — that wasn't a word"); }
+    clearSelection(); renderHeader(); return;
+  }
+  const now = Date.now();
+  if (now < G.comboDeadline) G.combo = Math.min(COMBO_MAX, G.combo + 1);
+  else G.combo = 1;
+  G.comboDeadline = now + COMBO_WINDOW;
+
+  let pts = previewPoints(w);
+  let tag = "";
+  const usedBomb = G.sel.some(p => G.board[p.r][p.c].type === "bomb");
+  const golds = G.sel.filter(p => G.board[p.r][p.c].type === "gold").length;
+  if (golds) tag += " ◆gold";
+  // Wordquake: 6+ letters shakes the whole bottom row off.
+  let quake = false;
+  if (w.length >= 6){
+    quake = true; tag += " 💥WORDQUAKE";
+    pts += 100;
+  }
+  G.score += pts; G.levelScore += pts; G.words++;
+  if (pts > G.bestWordPts){ G.bestWordPts = pts; G.bestWord = w; }
+  const coinsEarned = Math.floor(pts / 50) + (w.length >= 5 ? 5 : 0) + (w.length >= 6 ? 10 : 0);
+  G.coins += coinsEarned;
+  G.log.unshift({word:w, pts, tag: tag.trim()});
+  if (G.log.length > 12) G.log.length = 12;
+
+  // Clear the spelled tiles (+ bomb neighbours, + quake bottom row).
+  const clearSet = new Set(G.sel.map(p => p.r + "," + p.c));
+  if (usedBomb){
+    for (const p of G.sel){
+      if (G.board[p.r][p.c].type !== "bomb") continue;
+      for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++){
+        const nr = p.r + dr, nc = p.c + dc;
+        if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS) clearSet.add(nr + "," + nc);
+      }
+    }
+    tag += " 💣boom";
+  }
+  if (quake) for (let c = 0; c < COLS; c++) clearSet.add((ROWS - 1) + "," + c);
+  for (const key of clearSet){
+    const [r, c] = key.split(",").map(Number);
+    const el = tileEls[r][c];
+    if (G.board[r][c]) el.classList.add("pop");
+    G.board[r][c] = null;
+  }
+  if (quake){ boardEl.classList.remove("quake"); void boardEl.offsetWidth; boardEl.classList.add("quake"); }
+  G.sel = [];
+  // In sim mode gravity is synchronous so the same seed replays identically;
+  // in real play it waits 180ms so the pop animation can be seen.
+  if (G.simMode){ applyGravity(); renderAll(); checkLevelUp(); }
+  else setTimeout(() => { applyGravity(); renderAll(); checkLevelUp(); }, 180);
+  announce(`Spelled ${w} for ${pts} points.`);
+  renderAll();
+}
+function applyGravity(){
+  for (let c = 0; c < COLS; c++){
+    const stack = [];
+    for (let r = ROWS - 1; r >= 0; r--) if (G.board[r][c]) stack.push(G.board[r][c]);
+    for (let r = ROWS - 1, i = 0; r >= 0; r--, i++) G.board[r][c] = stack[i] || null;
+  }
+  // Refill empty top cells in Blitz (no rain there) so the board never runs dry.
+  if (G.mode === "blitz"){
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++)
+      if (!G.board[r][c]) G.board[r][c] = makeTile();
+    return;
+  }
+  // Campaign/Daily: top the tower back up to a minimum tile count after every
+  // clear, so the board never starves — the rain is what buries you, not an
+  // empty board. The target shrinks as levels rise (emptier board, faster rain).
+  const target = Math.max(24, 38 - 2 * (G.level - 1));
+  let total = 0;
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (G.board[r][c]) total++;
+  while (total < target){
+    const cols = [...Array(COLS).keys()].sort((a, b) => columnHeight(a) - columnHeight(b));
+    if (columnHeight(cols[0]) >= ROWS) break;
+    if (!addTileToColumn(cols[0], makeTile())) break;
+    total++;
+  }
+}
+// Drop a tile onto the stack of one column (lowest empty cell, sitting on the stack).
+function addTileToColumn(c, tile){
+  const h = columnHeight(c);
+  if (h >= ROWS) return false;
+  G.board[ROWS - h - 1][c] = tile;
+  return true;
+}
+
+/* ================= rain & overflow ================= */
+function dropRainLetter(){
+  const letter = G.rainQueue.shift() || pickLetter();
+  queueRain(3);
+  // Drop into the emptiest column that still has room (keeps pressure fair),
+  // biased toward fuller columns as levels rise.
+  const cols = [...Array(COLS).keys()];
+  cols.sort((a, b) => columnHeight(a) - columnHeight(b));
+  const pickFrom = G.level >= 4 ? cols.slice(2) : cols.slice(0, 4);
+  const col = pickFrom[randInt(pickFrom.length)];
+  if (columnHeight(col) >= ROWS){ overflow(col); return; }
+  // Land on top of the column's stack.
+  addTileToColumn(col, newTile(letter));
+  tileEls[ROWS - columnHeight(col)][col].classList.add("drop");
+  renderAll();
+}
+function rainTick(){
+  if (!G.running || G.over || G.mode === "blitz") return;
+  const now = Date.now();
+  if (now < G.frozenUntil) return;
+  if (now < G.rainAt) return;
+  G.rainAt = now + LEVEL_RAIN[Math.min(G.level, 10)];
+  dropRainLetter();
+}
+function columnHeight(c){
+  let h = 0;
+  for (let r = 0; r < ROWS; r++) if (G.board[r][c]) h++;
+  return h;
+}
+function overflow(col){
+  G.hearts--;
+  G.combo = 1;
+  toast(`🌊 Column ${col + 1} overflowed! A heart is lost.`);
+  // Emergency vent: clear the top two rows of the overflowing column.
+  for (let r = 0; r < 2; r++) G.board[r][col] = null;
+  applyGravity();
+  renderAll();
+  if (G.hearts <= 0) endGame("The tower overflowed and buried you.");
+}
+
+/* ================= levels, powers, modes ================= */
+function checkLevelUp(){
+  if (G.mode !== "campaign" && G.mode !== "daily") return;
+  if (G.level >= 10){
+    // Clearing the level-10 goal wins the campaign.
+    if (G.levelScore >= LEVEL_GOALS[10]) endGame("You cleared all 10 levels — the tower is yours!");
+    return;
+  }
+  const goal = LEVEL_GOALS[G.level];
+  if (G.levelScore >= goal){
+    G.level++;
+    G.hearts = Math.min(5, G.hearts + 1);
+    const unlock = Object.entries(TILE_UNLOCK).find(([, lv]) => lv === G.level);
+    $("luLevel").textContent = G.level;
+    $("luText").textContent = "The rain falls faster" +
+      (unlock ? ` — and ${unlock[0].toUpperCase()} tiles join the tower!` : "…") +
+      " You also gained a heart.";
+    $("luScore").textContent = G.score;
+    $("luWords").textContent = G.words;
+    $("luBestWord").textContent = G.bestWord || "—";
+    G.running = false;
+    $("levelUpScreen").classList.remove("hidden");
+    renderAll();
+  }
+}
+function useShuffle(){
+  if (G.coins < 30 || !G.running) return;
+  G.coins -= 30;
+  const tiles = [];
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (G.board[r][c]) tiles.push(G.board[r][c]);
+  for (let i = tiles.length - 1; i > 0; i--){ const j = randInt(i + 1); [tiles[i], tiles[j]] = [tiles[j], tiles[i]]; }
+  let k = 0;
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (G.board[r][c]) G.board[r][c] = tiles[k++];
+  clearSelection(); renderAll();
+  toast("🔀 Board shuffled!");
+}
+function useFreeze(){
+  if (G.coins < 40 || !G.running) return;
+  G.coins -= 40;
+  G.frozenUntil = Date.now() + 12000;
+  renderAll();
+  toast("❄️ Rain frozen for 12 seconds!");
+}
+function useBomb(){
+  if (G.coins < 50 || !G.running) return;
+  G.coins -= 50;
+  // Place a bomb tile in the fullest column's top empty cell (or a random empty cell).
+  let target = null;
+  for (let c = 0; c < COLS && !target; c++){
+    for (let r = 0; r < ROWS; r++) if (!G.board[r][c]){ target = {r, c}; break; }
+  }
+  if (!target){ toast("No room for a bomb — clear some tiles first!"); G.coins += 50; return; }
+  G.board[target.r][target.c] = {letter:pickLetter(), type:"bomb", frozen:false, fresh:true};
+  renderAll();
+  toast("💣 Bomb tile dropped — use it in a word to blast a 3×3!");
+}
+
+/* ================= game flow ================= */
+function startGame(mode){
+  G.mode = mode;
+  if (mode === "daily"){
+    const d = new Date();
+    const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+    rng = mulberry32(hashSeed("daily-" + stamp));
+  } else if (G.simMode){
+    rng = mulberry32(hashSeed("sim-" + SEED));
+  } else {
+    rng = mulberry32(hashSeed(SEED + "-" + mode + "-" + Date.now() % 997));
+  }
+  G.score = 0; G.levelScore = 0; G.level = 1; G.coins = 0; G.hearts = 3;
+  G.combo = 1; G.comboDeadline = 0; G.words = 0; G.bestWord = ""; G.bestWordPts = 0;
+  G.frozenUntil = 0; G.log = []; G.sel = []; G.over = false;
+  G.blitzLeft = mode === "blitz" ? 90000 : 0;
+  G.rainQueue = [];
+  queueRain(3);
+  fillBoard();
+  G.rainAt = Date.now() + LEVEL_RAIN[1];
+  G.startedAt = Date.now();
+  G.running = true;
+  $("titleScreen").classList.add("hidden");
+  $("levelUpScreen").classList.add("hidden");
+  $("gameOverScreen").classList.add("hidden");
+  if (mode === "blitz"){
+    clearInterval(G.blitzTimer);
+    G.blitzTimer = setInterval(() => {
+      if (!G.running) return;
+      G.blitzLeft -= 250;
+      if (G.blitzLeft <= 0){ G.blitzLeft = 0; endGame("Time! 90 seconds of pure spelling."); }
+      renderHeader();
+    }, 250);
+  }
+  renderAll();
+  announce(`Game started in ${mode} mode. Good luck!`);
+}
+function endGame(reason){
+  if (G.over) return;
+  G.over = true; G.running = false;
+  clearInterval(G.blitzTimer);
+  const isWin = G.mode !== "blitz" && G.level >= 10 && G.levelScore >= LEVEL_GOALS[10];
+  $("goTitle").innerHTML = isWin ? "TOWER <b>CONQUERED!</b> 👑" : "TOWER <b>FALLEN</b>";
+  $("goSub").textContent = isWin ? "You cleared all 10 levels — the tower is yours!" : reason;
+  $("goScore").textContent = G.score;
+  $("goLevel").textContent = G.level;
+  $("goWords").textContent = G.words;
+  $("goBestWord").textContent = G.bestWord ? `${G.bestWord} (+${G.bestWordPts})` : "—";
+  const newBest = G.score > best;
+  if (newBest){
+    best = G.score;
+    try{ localStorage.setItem("wordquake-best", String(best)); }catch(e){}
+    $("goNewBest").textContent = "🏆 NEW BEST SCORE!";
+  } else $("goNewBest").textContent = "";
+  $("gameOverScreen").classList.remove("hidden");
+  renderAll();
+}
+
+/* ================= wiring ================= */
+let pickedMode = "campaign";
+document.querySelectorAll(".modepick button").forEach(b => {
+  b.addEventListener("click", () => {
+    document.querySelectorAll(".modepick button").forEach(x => x.style.borderColor = "");
+    b.style.borderColor = "var(--gold)";
+    pickedMode = b.dataset.mode;
+  });
+});
+$("startBtn").addEventListener("click", () => startGame(pickedMode));
+$("submitBtn").addEventListener("click", submitWord);
+$("clearBtn").addEventListener("click", clearSelection);
+$("pwShuffle").addEventListener("click", useShuffle);
+$("pwFreeze").addEventListener("click", useFreeze);
+$("pwBomb").addEventListener("click", useBomb);
+$("luContinue").addEventListener("click", () => {
+  $("levelUpScreen").classList.add("hidden");
+  G.running = true;
+  G.rainAt = Date.now() + LEVEL_RAIN[Math.min(G.level, 10)];
+  renderAll();
+});
+$("goAgain").addEventListener("click", () => startGame(G.mode));
+$("goMenu").addEventListener("click", () => {
+  $("gameOverScreen").classList.add("hidden");
+  $("titleScreen").classList.remove("hidden");
+  G.running = false;
+});
+document.addEventListener("keydown", e => {
+  if (!$("titleScreen").classList.contains("hidden")) {
+    if (e.key === "Enter") startGame(pickedMode);
+    return;
+  }
+  if (e.key === "Enter") submitWord();
+  else if (e.key === "Escape") clearSelection();
+  else if (e.key === "1") useShuffle();
+  else if (e.key === "2") useFreeze();
+  else if (e.key === "3") useBomb();
+});
+// Combo meter + rain timer repaint.
+setInterval(() => {
+  if (!G.running || G.over) return;
+  const now = Date.now();
+  if (G.combo > 1 && now >= G.comboDeadline){ G.combo = 1; }
+  if (G.mode !== "blitz"){
+    const total = LEVEL_RAIN[Math.min(G.level, 10)];
+    const frac = Math.max(0, Math.min(1, (G.rainAt - now) / total));
+    $("rainFill").style.width = (frac * 100) + "%";
+    if (now < G.frozenUntil) $("rainFill").style.width = "100%";
+  } else $("rainFill").style.width = "0%";
+  rainTick();
+  renderHeader();
+}, 200);
+
+/* ================= staging & self-test ================= */
+// ?shot=title — title screen over a pre-filled board (default).
+// ?shot=table — dense mid-game: combo ×3, words in the log, coins to spend.
+function stageShot(kind){
+  G.mode = "campaign";
+  rng = mulberry32(hashSeed("shot-" + kind));
+  G.score = kind === "table" ? 1840 : 0;
+  G.levelScore = kind === "table" ? 1340 : 0;
+  G.level = kind === "table" ? 3 : 1;
+  G.coins = kind === "table" ? 85 : 0;
+  G.hearts = kind === "table" ? 2 : 3;
+  G.combo = kind === "table" ? 3 : 1;
+  G.comboDeadline = Date.now() + 6000;
+  G.words = kind === "table" ? 14 : 0;
+  G.bestWord = kind === "table" ? "QUARTZ" : "";
+  G.bestWordPts = kind === "table" ? 148 : 0;
+  G.log = kind === "table" ? [
+    {word:"QUARTZ", pts:148, tag:"💥WORDQUAKE ◆gold"},
+    {word:"BLAZE", pts:96, tag:""},
+    {word:"FROST", pts:72, tag:""},
+    {word:"GLOW", pts:44, tag:""},
+    {word:"JUMP", pts:52, tag:"◆gold"},
+    {word:"WAVE", pts:38, tag:""},
+  ] : [];
+  G.rainQueue = [];
+  queueRain(3);
+  fillBoard();
+  if (kind === "table"){
+    // Pre-select a visible word chain on the board for the screenshot.
+    const bw = findBestWord();
+    if (bw.word.length >= 4) G.sel = bw.path.slice(0, Math.min(5, bw.path.length));
+    G.running = true;
+    G.rainAt = Date.now() + 4000;
+    $("titleScreen").classList.add("hidden");
+  } else {
+    G.running = false;
+    $("titleScreen").classList.remove("hidden");
+  }
+  renderAll();
+  window.__shotReady = true;
+}
+// ?sim=1 — headless auto-play: the greedy word-finder plays until the tower
+// falls (or 600 moves). Same seed => same result (determinism check).
+function runSim(){
+  G.simMode = true;
+  const seed = params.get("seed") || "sim-default";
+  rng = mulberry32(hashSeed("sim-" + seed));
+  startGame("campaign");
+  // startGame reseeds from wall-clock; force the deterministic seed back.
+  rng = mulberry32(hashSeed("sim-" + seed));
+  // Deterministic rain: wall-clock rain is disabled in sim mode; a letter
+  // drops every 5 moves instead, so the same seed gives the same result.
+  G.rainAt = Infinity;
+  const t0 = Date.now();
+  let moves = 0;
+  const timer = setInterval(() => {
+    if (G.over || moves >= 600 || Date.now() - t0 > 60000){
+      clearInterval(timer);
+      window.__sim = {
+        seed, moves, score: G.score, level: G.level, words: G.words,
+        bestWord: G.bestWord, bestWordPts: G.bestWordPts,
+        gameOver: G.over, reason: G.over ? "tower fell" : (moves >= 600 ? "move cap" : "time cap"),
+        durationMs: Date.now() - t0,
+      };
+      return;
+    }
+    const bw = findBestWord();
+    if (bw.word.length >= 3){
+      G.sel = bw.path;
+      submitWord();
+      moves++;
+      if (moves % 5 === 0 && !G.over) dropRainLetter();
+    } else {
+      // No word on the board: shuffle once, else let the rain fall.
+      if (G.coins >= 30){ useShuffle(); moves++; }
+      else if (!G.over) dropRainLetter();
+    }
+  }, 60);
+}
+
+/* ================= init ================= */
+buildBoardDOM();
+(function init(){
+  const shot = params.get("shot");
+  const sim = params.get("sim");
+  if (sim){ runSim(); return; }
+  if (shot){ stageShot(shot); return; }
+  // Idle attract board behind the title screen.
+  G.mode = "campaign";
+  rng = mulberry32(hashSeed("attract"));
+  fillBoard();
+  G.rainQueue = []; queueRain(3);
+  renderAll();
+  window.__shotReady = true;
+})();
+</script>
+</body>
+</html>
